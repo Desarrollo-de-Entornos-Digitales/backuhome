@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -15,7 +16,7 @@ import { UpdateUserDto } from './dto/update-user.dto.js';
 import { RoleName } from '../common/enums/role-name.enum.js';
 
 @Injectable()
-export class UsersService {
+export class UsersService implements OnModuleInit {
   constructor(
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
@@ -24,8 +25,55 @@ export class UsersService {
     private readonly rolesRepository: Repository<Role>,
   ) {}
 
+  async onModuleInit() {
+    const email = process.env.E2E_LANDLORD_EMAIL;
+    const password = process.env.E2E_LANDLORD_PASSWORD;
+
+    if (!email || !password) {
+      return;
+    }
+
+    const existing = await this.usersRepository.findOneBy({
+      email,
+    });
+
+    if (existing) {
+      return;
+    }
+
+    const landlordRole =
+      await this.rolesRepository.findOneBy({
+        name: RoleName.LANDLORD,
+      });
+
+    if (!landlordRole) {
+      return;
+    }
+
+    const hashedPassword = await bcrypt.hash(
+      password,
+      10,
+    );
+
+    const landlord = this.usersRepository.create({
+      email,
+      password: hashedPassword,
+      fullName: 'E2E Landlord',
+      username: 'e2elandlord',
+      roleId: landlordRole.id,
+      isActive: true,
+    });
+
+    await this.usersRepository.save(landlord);
+  }
+
   private hidePassword(user: User) {
-    const { password, ...result } = user;
+    const {
+      password: _password,
+      passwordResetTokenHash: _passwordResetTokenHash,
+      passwordResetExpiresAt: _passwordResetExpiresAt,
+      ...result
+    } = user;
 
     return result;
   }
@@ -155,7 +203,7 @@ export class UsersService {
 
     await this.usersRepository.save(user);
 
-    return user;
+    return this.hidePassword(user);
   }
 
   findByPasswordResetTokenHash(
