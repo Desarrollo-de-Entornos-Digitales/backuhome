@@ -1,4 +1,3 @@
-
 import {
   Column,
   Entity,
@@ -52,6 +51,9 @@ export class Property {
 
   @Column({ type: 'text', nullable: true })
   contractConditions: string;
+
+  @Column({ nullable: true })
+  landlordId: number;
 
   @ManyToMany(() => Amenity)
   @JoinTable()
